@@ -392,14 +392,14 @@ int main(int argc, char *argv[]) {
                 left -= n_written;
             }
 
-            char vbuf[8192]; // Buffer longo e exclusivo para iterar a resposta TCP
+            char vbuf[8192];
             memset(vbuf, 0, sizeof(vbuf));
             ssize_t total_read = 0;
             while (total_read < sizeof(vbuf) - 1) {
                 ssize_t n_read = read(tcp_fd, vbuf + total_read, sizeof(vbuf) - 1 - total_read);
                 if (n_read <= 0) break;
                 total_read += n_read;
-                if (memchr(vbuf, '\n', total_read) != NULL) break; // Terminou de transferir tudo
+                if (memchr(vbuf, '\n', total_read) != NULL) break;
             }
             vbuf[total_read] = '\0';
             close(tcp_fd);
