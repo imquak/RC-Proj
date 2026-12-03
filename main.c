@@ -1,92 +1,167 @@
 #include "common.h"
 #include "validators.h"
 #include "commands.h"
+#include "peer.h"
 
-int fd, errcode; 
-ssize_t n; 
-socklen_t addrlen; 
-struct addrinfo hints, *res; 
-struct sockaddr_in addr; 
-char buffer[4096];
+/* ---------------------- Estado global ---------------------- */
+int fd = -1;                    /* socket UDP para o DS */
+int listen_fd = -1;             /* socket TCP de escuta (servidor de peers) */
+struct addrinfo *res = NULL;    /* endereço UDP do DS */
 
-int debug = 0; 
+int debug = 0;
 
-char peerport[6] = "58001"; 
-char dsip[16] = "193.136.138.142"; 
-char dsport[6] = "59000"; 
-char UID[7]; 
-char password[9]; 
-char msg[128];
-char status[8];
+char peerport[6] = "";
+char dsip[16] = "193.136.138.142";   /* valor por omissão fornecido pelos docentes */
+char dsport[6] = "59000";
+char UID[7];
+char password[9];
 
-int main(int argc, char *argv[]) { 
-    signal(SIGPIPE, SIG_IGN);  
+static void usage(void) {
+    printf("Usage: ./user -m peerport [-n DSIP] [-p DSport]\n");
+    exit(1);
+}
 
-    if (argc < 3 || argc > 7) { 
-        printf("Usage: ./user -m peerport [-n DSIP] [-p DSport]\n"); 
-        exit(1); 
-    } 
-    for (int i = 1; i < argc; i++) { 
-        if (strcmp(argv[i], "-m") == 0) strcpy(peerport, argv[i+1]); 
-        if (strcmp(argv[i], "-n") == 0) strcpy(dsip, argv[i+1]); 
-        if (strcmp(argv[i], "-p") == 0) strcpy(dsport, argv[i+1]); 
-    } 
+/* Copia um argumento com verificação de tamanho */
+static void copy_arg(char *dst, size_t size, const char *src) {
+    if (strlen(src) >= size) usage();
+    strcpy(dst, src);
+}
 
-    if (!is_valid_port(peerport)) { printf("Invalid peer port number\n"); exit(1); } 
-    if (!is_valid_ip(dsip)) { printf("Invalid DS IP address\n"); exit(1); } 
-    if (!is_valid_port(dsport)) { printf("Invalid DS port number\n"); exit(1); } 
+static void parse_args(int argc, char *argv[]) {
+    int has_m = 0;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-d") == 0) { debug = 1; continue; }   /* modo debug (extra) */
+        if (i + 1 >= argc) usage();
+        if (strcmp(argv[i], "-m") == 0) { copy_arg(peerport, sizeof(peerport), argv[i + 1]); has_m = 1; }
+        else if (strcmp(argv[i], "-n") == 0) copy_arg(dsip, sizeof(dsip), argv[i + 1]);
+        else if (strcmp(argv[i], "-p") == 0) copy_arg(dsport, sizeof(dsport), argv[i + 1]);
+        else usage();
+        i++;   /* salta o valor da opção */
+    }
+    if (!has_m) usage();
+}
 
-    if (debug) { printf("Using:\nPeer Port: %s\nDS IP: %s\nDS Port: %s\n", peerport, dsip, dsport); } 
+static void cleanup(void) {
+    if (res) freeaddrinfo(res);
+    if (fd != -1) close(fd);
+    if (listen_fd != -1) close(listen_fd);
+}
 
-    fd = socket(AF_INET, SOCK_DGRAM, 0); 
-    if (fd == -1) { exit(1); } 
+/* Processa uma linha introduzida pelo utilizador. Devolve 1 se o programa deve terminar. */
+static int process_command(char *input_line) {
+    char cmd[128], arg1[128], arg2[128], extra[128];
+    int num_args = sscanf(input_line, "%127s %127s %127s %127s", cmd, arg1, arg2, extra);
+    if (num_args <= 0) return 0;
 
-    memset(&hints, 0, sizeof(hints)); 
-    hints.ai_family = AF_INET; 
-    hints.ai_socktype = SOCK_DGRAM; 
+    if (strcmp(cmd, "login") == 0)           handle_login(num_args, arg1, arg2);
+    else if (strcmp(cmd, "unregister") == 0) handle_unregister(num_args);
+    else if (strcmp(cmd, "logout") == 0)     handle_logout(num_args);
+    else if (strcmp(cmd, "publish") == 0)    handle_publish(num_args, arg1, arg2);
+    else if (strcmp(cmd, "remove") == 0)     handle_remove(num_args, arg1);
+    else if (strcmp(cmd, "list") == 0)       handle_list(num_args);
+    else if (strcmp(cmd, "versions") == 0)   handle_versions(num_args, arg1);
+    else if (strcmp(cmd, "where") == 0)      handle_where(num_args, arg1, arg2);
+    else if (strcmp(cmd, "get") == 0)        handle_get(num_args, arg1);
+    else if (strcmp(cmd, "exit") == 0) {
+        if (num_args != 1) { printf("Invalid command. Usage: exit\n"); return 0; }
+        if (is_loggedin()) { printf("Please logout before exiting!\n"); return 0; }
+        printf("Exiting...\n");
+        return 1;
+    }
+    else printf("Invalid command\n");
+    return 0;
+}
 
-    errcode = getaddrinfo(dsip, dsport, &hints, &res); 
-    if (errcode != 0) { exit(1); } 
+int main(int argc, char *argv[]) {
+    signal(SIGPIPE, SIG_IGN);    /* write() para socket fechado não mata o processo */
+    signal(SIGCHLD, SIG_IGN);    /* filhos que atendem peers não ficam zombie */
 
-    char input_line[256]; 
-    char temp_cmd[128], arg1[128], arg2[128], extra[128]; 
+    parse_args(argc, argv);
 
-    while (1) { 
-        if (fgets(input_line, sizeof(input_line), stdin) == NULL) break; 
-        int num_args = sscanf(input_line, "%s %s %s %s", temp_cmd, arg1, arg2, extra); 
-        if (num_args <= 0) continue; 
+    if (!is_valid_port(peerport)) { printf("Invalid peer port number\n"); exit(1); }
+    if (!is_valid_ip(dsip)) { printf("Invalid DS IP address\n"); exit(1); }
+    if (!is_valid_port(dsport)) { printf("Invalid DS port number\n"); exit(1); }
 
-        if (strcmp(temp_cmd, "login") == 0) { 
-            handle_login(num_args, arg1, arg2);
-        } else if (strcmp(temp_cmd, "unregister") == 0) { 
-            handle_unregister(num_args);
-        } else if (strcmp(temp_cmd, "logout") == 0) { 
-            handle_logout(num_args);
-        } else if (strcmp(temp_cmd, "publish") == 0) {
-            handle_publish(num_args, arg1, arg2);
-        } else if (strcmp(temp_cmd, "remove") == 0) {
-            handle_remove(num_args, arg1);
-        } else if (strcmp(temp_cmd, "list") == 0) {
-            handle_list(num_args);
-        } else if (strcmp(temp_cmd, "versions") == 0) {
-            handle_versions(num_args, arg1);
-        } else if (strcmp(temp_cmd, "exit") == 0) { 
-            if (num_args != 1) { 
-                printf("Invalid command. Usage: exit\n"); continue; 
-            } 
-            if (is_loggedin()) { 
-                printf("Please logout before exiting!\n"); continue; 
-            } 
-            printf("Exiting...\n"); 
-            freeaddrinfo(res); 
-            close(fd); 
-            exit(0); 
-        } else { 
-            printf("Invalid command\n"); 
-        } 
-    } 
+    if (debug) printf("Using:\nPeer Port: %s\nDS IP: %s\nDS Port: %s\n", peerport, dsip, dsport);
 
-    freeaddrinfo(res); 
-    close(fd); 
-    return 0; 
+    /* Cliente UDP do DS */
+    fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd == -1) { perror("socket"); exit(1); }
+
+    struct timeval tv = { UDP_TIMEOUT_SEC, 0 };
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(dsip, dsport, &hints, &res) != 0) {
+        printf("Could not resolve DS address\n");
+        cleanup(); exit(1);
+    }
+
+    /* Servidor TCP para pedidos de outros peers */
+    listen_fd = setup_peer_server(peerport);
+    if (listen_fd == -1) {
+        printf("Could not open peer TCP server on port %s\n", peerport);
+        cleanup(); exit(1);
+    }
+
+    printf("NetBoX user ready. Peer server listening on TCP port %s.\n", peerport);
+
+    /* Linha de input acumulada (lemos stdin com read() para o select() funcionar
+     * corretamente mesmo quando várias linhas chegam de uma vez) */
+    char linebuf[1024];
+    size_t linelen = 0;
+    int running = 1;
+
+    while (running) {
+        fd_set rfds;
+        FD_ZERO(&rfds);
+        FD_SET(STDIN_FILENO, &rfds);
+        FD_SET(listen_fd, &rfds);
+        int maxfd = listen_fd > STDIN_FILENO ? listen_fd : STDIN_FILENO;
+
+        int ready = select(maxfd + 1, &rfds, NULL, NULL, NULL);
+        if (ready < 0) {
+            if (errno == EINTR) continue;
+            perror("select");
+            break;
+        }
+
+        /* Pedido de outro peer */
+        if (FD_ISSET(listen_fd, &rfds)) accept_peer_connection();
+
+        /* Comando do utilizador */
+        if (FD_ISSET(STDIN_FILENO, &rfds)) {
+            ssize_t r = read(STDIN_FILENO, linebuf + linelen, sizeof(linebuf) - 1 - linelen);
+            if (r < 0) {
+                if (errno == EINTR) continue;
+                perror("read");
+                break;
+            }
+            if (r == 0) break;   /* EOF */
+            linelen += (size_t)r;
+            linebuf[linelen] = '\0';
+
+            /* Processa todas as linhas completas */
+            char *start = linebuf, *nl;
+            while (running && (nl = strchr(start, '\n')) != NULL) {
+                *nl = '\0';
+                if (process_command(start)) running = 0;
+                start = nl + 1;
+            }
+            linelen = strlen(start);
+            memmove(linebuf, start, linelen + 1);
+
+            /* Linha demasiado longa: descarta */
+            if (linelen >= sizeof(linebuf) - 1) {
+                printf("Input line too long\n");
+                linelen = 0;
+            }
+        }
+    }
+
+    cleanup();
+    return 0;
 }

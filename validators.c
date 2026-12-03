@@ -43,10 +43,17 @@ int is_valid_ip(const char *ip) {
     return 1; 
 } 
 
-int is_valid_port(const char *port) { 
-    int p = atoi(port); 
-    return p > 0 && p < 65536; 
-} 
+/* Porta: inteiro decimal entre 1 e 65535 (só dígitos) */
+int is_valid_port(const char *port) {
+    if (port == NULL) return 0;
+    int len = strlen(port);
+    if (len < 1 || len > 5) return 0;
+    for (int i = 0; i < len; i++) {
+        if (!isdigit((unsigned char)port[i])) return 0;
+    }
+    int p = atoi(port);
+    return p > 0 && p < 65536;
+}
 
 int is_valid_filename(const char *filename) {
     if (filename == NULL) return 0;
@@ -74,7 +81,8 @@ int is_valid_label(const char *label) {
     int len = strlen(label);
     if (len < 1 || len > 20) return 0;
     for (int i = 0; i < len; i++) {
-        if (!isalnum((unsigned char)label[i]) && label[i] != '_') return 0;
+        /* Label: 1-20 caracteres, letras, dígitos, '-' e '_' (secção 4.4) */
+        if (!isalnum((unsigned char)label[i]) && label[i] != '-' && label[i] != '_') return 0;
     }
     return 1;
 }
