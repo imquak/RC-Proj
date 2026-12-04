@@ -47,7 +47,7 @@ int is_valid_ip(const char *ip) {
             digits = 0;
             num = 0;
         } else if (isdigit((unsigned char)*ip)) {
-            /* evita zeros à esquerda tipo 01 */
+            // evitar zeros à esquerda
             if (digits == 1 && num == 0) {
                 return 0;
             }
@@ -144,7 +144,7 @@ long long get_file_size(const char *filename) {
     if (stat(filename, &st) != 0) {
         return -1;
     }
-    /* garante que é um ficheiro normal e não uma pasta */
+    // garantir que é um ficheiro normal e não uma pasta
     if (!S_ISREG(st.st_mode)) {
         return -1;
     }

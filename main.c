@@ -116,7 +116,7 @@ static int process_command(char *input_line) {
 }
 
 int main(int argc, char *argv[]) {
-    /* ignora SIGPIPE (socket fechado) e SIGCHLD (evita zombies dos fork) */
+    // ignorar SIGPIPE e SIGCHLD (evitar processos zombies)
     signal(SIGPIPE, SIG_IGN);
     signal(SIGCHLD, SIG_IGN);
 
@@ -165,7 +165,7 @@ int main(int argc, char *argv[]) {
         exit(1);
     }
 
-    printf("NetBoX user ready. Peer server listening on TCP port %s.\n", peerport);
+    printf("Peer server listening on TCP port %s.\n", peerport);
 
     char linebuf[1024];
     size_t linelen = 0;
@@ -195,7 +195,6 @@ int main(int argc, char *argv[]) {
             accept_peer_connection();
         }
 
-        /* lê stdin com read() em vez de fgets() para o select() não perder linhas em buffer */
         if (FD_ISSET(STDIN_FILENO, &rfds)) {
             ssize_t r = read(STDIN_FILENO, linebuf + linelen, sizeof(linebuf) - 1 - linelen);
             if (r < 0) {
@@ -225,7 +224,7 @@ int main(int argc, char *argv[]) {
                 start = nl + 1;
             }
 
-            /* guarda o resto de uma linha incompleta para a leitura seguinte */
+            // guarda o resto de uma linha incompleta para ser lida depois
             linelen = strlen(start);
             memmove(linebuf, start, linelen + 1);
 

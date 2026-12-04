@@ -10,7 +10,7 @@ int setup_peer_server(const char *port) {
         return -1;
     }
 
-    /* permite reutilizar logo o mesmo porto após fechar o programa */
+    // permite reutilizar o mesmo port
     int yes = 1;
     setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
 
@@ -128,7 +128,7 @@ void accept_peer_connection(void) {
         return;
     }
     if (pid == 0) {
-        /* atende num processo filho para não bloquear o terminal */
+        // criar novo processo tratar da ligação
         close(listen_fd);
         close(fd);
         set_socket_timeouts(conn, TCP_TIMEOUT_SEC);
@@ -211,7 +211,7 @@ long long download_from_peer(const char *ip, const char *port, const char *filen
         return fsize;
     }
 
-    /* grava primeiro num temporário para não deixar o ficheiro estragado se falhar a meio */
+    // gravar num buffer primeiro para não perder o ficheiro se falhar a meio
     char tmpname[MAX_FILENAME_LEN + 16];
     snprintf(tmpname, sizeof(tmpname), ".%s.part", filename);
     FILE *fp = fopen(tmpname, "wb");
@@ -258,7 +258,7 @@ long long download_from_peer(const char *ip, const char *port, const char *filen
             printf("Warning: reply from peer did not end with '\\n'\n");
         }
     }
-    /* quem pede é que fecha a ligação */
+    // fechar socket
     close(sock);
 
     if (rename(tmpname, filename) == -1) {

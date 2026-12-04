@@ -25,7 +25,7 @@ int udp_request(const char *request, char *reply, size_t reply_size) {
             return (int)r;
         }
 
-        /* só tenta de novo em caso de timeout ou sinal */
+        // tentar denovo em caso de timemout ou signal
         if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
             perror("recvfrom");
             return -1;
@@ -63,7 +63,7 @@ int tcp_connect(const char *host, const char *port) {
         return -1;
     }
 
-    /* também limita o tempo de espera do connect() */
+    // definir timeout
     set_socket_timeouts(sock, TCP_TIMEOUT_SEC);
 
     if (connect(sock, ai->ai_addr, ai->ai_addrlen) == -1) {
@@ -116,7 +116,6 @@ int read_all(int sock, void *data, size_t len) {
     return 0;
 }
 
-/* lê byte a byte para não engolir os dados binários a seguir ao tamanho */
 int read_token(int sock, char *buf, size_t size, char *delim) {
     if (size == 0) {
         return -1;
