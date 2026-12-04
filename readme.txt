@@ -1,27 +1,29 @@
-NetBoX - Projeto de Redes de Computadores 2026/2027
-Grupo 67
+NetBoX - Projeto de Redes de Computadores (Fase III)
+2026/2027 - Grupo 67
 
-Compilar
+Compilação
+----------
+Executar "make" na pasta do projeto. O executável "user" é criado na
+mesma pasta. Para limpar os ficheiros objeto e o executável, correr
+"make clean".
+
+Compila sem avisos em Ubuntu (gcc -Wall -Wextra -O2).
+
+
+Execução
 --------
-Basta correr "make" na pasta do projeto. Fica criado o executável "user"
-na mesma pasta. "make clean" apaga os .o e o executável.
+    ./user -m peerport [-n DSIP] [-p DSport] [-d]
 
-Compila sem avisos em Ubuntu com gcc (-Wall -Wextra).
+-m peerport : porto TCP obrigatório onde a aplicação aceita pedidos de
+              outros utilizadores.
+-n DSIP     : endereço IPv4 do Directory Server (omissão: 193.136.138.142).
+-p DSport   : porto do Directory Server (omissão: 59000).
+-d          : opção extra de debug para mostrar as mensagens enviadas e
+              recebidas (UDP e TCP).
 
-Correr
-------
-    ./user -m peerport [-n DSIP] [-p DSport]
 
-O -m é obrigatório (é o porto TCP onde ficamos à escuta de pedidos de
-outros utilizadores). Se não passarmos -n e -p usa o DS dos professores
-(193.136.138.142, porto 59000).
-
-Também pusemos uma opção -d, que não vem no enunciado, para ver as
-mensagens que são enviadas e recebidas. Deu-nos jeito para fazer debug e
-deixámos ficar.
-
-Comandos
---------
+Comandos suportados
+-------------------
     login UID password
     logout
     unregister
@@ -33,65 +35,69 @@ Comandos
     where filename UID
     get filename
 
-O "where" aparece na secção 2 do enunciado mas não na lista de comandos da
-3.1, por isso implementámo-lo como comando à parte. O "get" também usa o
-WHR internamente.
+Nota: o comando "where" aparece na secção 2 e 4.1 do enunciado mas não
+na lista da secção 3.1, pelo que foi disponibilizado também como comando
+direto além de ser usado internamente pelo "get".
 
-Como funciona o get
--------------------
-O get vai buscar os peers que apareceram no último "versions" desse
-ficheiro. Se ainda não tivermos feito versions para esse ficheiro, pede a
-lista ao DS sozinho. Depois, para cada peer que esteja AVL (e que não sejamos
-nós), faz um WHR para confirmar que ainda está disponível e saber o IP e o
-porto, liga-se por TCP e manda o GET. Se esse peer falhar, tenta o seguinte.
 
-O ficheiro é primeiro escrito num temporário (.nome.part) e só é renomeado
-quando chega tudo. Assim, se a ligação cair a meio, não fica um ficheiro
-cortado com o nome certo. O ficheiro recebido fica na pasta de onde se
-correu o ./user e, se já existir um com o mesmo nome, é substituído.
+Funcionamento do get e do servidor P2P
+--------------------------------------
+- O comando "get" usa a lista de peers devolvida pelo último "versions"
+  para esse ficheiro; se ainda não existir em cache, pede-a ao DS via VRS.
+- Para cada peer marcado como AVL (ignorando o próprio UID), confirma a
+  disponibilidade e o IP/porto atuais com WHR e tenta transferir via GET.
+  Se um peer falhar ou responder RGT NOK, passa ao seguinte.
+- O ficheiro é gravado primeiro em ".<filename>.part" e só é renomeado
+  para "<filename>" depois de todos os bytes chegarem, evitando ficheiros
+  corrompidos se a ligação cair a meio (substitui se já existir).
+- No servidor TCP local, são servidos ficheiros regulares existentes na
+  diretoria atual até 10 MB (10 000 000 bytes) com nome válido segundo a
+  secção 4.4 (como '/' não é permitido, não há acesso fora da pasta).
 
-Do lado de quem envia, servimos qualquer ficheiro da pasta atual que tenha
-um nome válido, mesmo que não tenha sido publicado. Como o nome não pode ter
-'/', não dá para pedir ficheiros de fora da pasta.
 
-Concorrência
-------------
-No ciclo principal usamos select() sobre o stdin e o socket de escuta TCP,
-para conseguir receber comandos e pedidos de outros peers ao mesmo tempo.
-Cada pedido GET que chega é atendido num processo filho (fork). Assim, enviar
-um ficheiro grande não bloqueia a interface.
+Concorrência e fiabilidade
+--------------------------
+- O ciclo principal usa select() sobre o stdin e o socket de escuta TCP,
+  permitindo atender pedidos de outros peers sem bloquear o terminal.
+- O stdin é lido diretamente com read() (com buffer de linha) em vez de
+  fgets(), evitando que comandos colados em bloco fiquem retidos no
+  buffer do stdio sem o select() detetar.
+- Cada pedido GET recebido é atendido num processo filho (fork()), com
+  SIGCHLD e SIGPIPE ignorados para evitar processos zombie e falhas ao
+  escrever em sockets fechados.
+- Os pedidos UDP ao DS têm timeout de 3 segundos e até 3 tentativas.
+- As ligações TCP têm timeout de 10 segundos e tratam leituras e escritas
+  parciais (write_all, read_all e read_line). O cabeçalho RGT é lido
+  byte a byte (read_token) para não consumir dados binários do ficheiro.
+- No comando "versions", a data de publicação é lida até ao token AVL
+  ou NAV para suportar formatos de data/hora com espaços.
+- Erros de rede ou mensagens inválidas não encerram o programa; a saída
+  só ocorre com "exit" (após logout) ou EOF no stdin.
 
-Para o select funcionar bem lemos o stdin com read() em vez de fgets(). Com
-fgets, se se colassem vários comandos de uma vez, alguns ficavam no buffer
-do stdio e o select não os via.
 
-Outras notas
-------------
-- Os pedidos UDP têm timeout de 3 segundos e são repetidos até 3 vezes. Se
-  o DS não responder, aparece uma mensagem e o programa continua.
-- As leituras e escritas TCP tratam os casos em que o read()/write()
-  devolvem menos bytes do que os pedidos.
-- Erros de rede não fecham o programa: só termina com "exit" (ou com EOF
-  no stdin).
-- No versions, a hora de publicação é tudo o que está entre o label e o
-  AVL/NAV. Fizemos assim para o caso de a data vir com espaços.
-- O exit não deixa sair se ainda houver alguém com login feito.
+Testes realizados
+-----------------
+- Compilação limpa em Ubuntu (gcc 11.4.0, -Wall -Wextra -O2).
+- Validações locais dos limites da secção 4.4 (UID, password, IPv4,
+  porto, filename até 24 caracteres, label, ficheiros > 10 MB e pastas).
+- Retentativas e timeout total em UDP sem terminar a aplicação.
+- Transferência P2P entre duas instâncias ./user para ficheiros de
+  10 000 000 bytes, ficheiros binários, ficheiros vazios (0 bytes),
+  transferências concorrentes e pedidos inválidos (ERR / RGT ERR / RGT NOK).
+- Tratamento de ligações TCP interrompidas a meio e leituras fragmentadas
+  contra servidor de testes local.
 
-O que testámos
---------------
-- list, versions e where contra o DS dos professores.
-- Transferência entre dois ./user na mesma máquina, incluindo um ficheiro
-  de ~10 MB (comparámos com cmp), um ficheiro vazio, um ficheiro que não
-  existe (RGT NOK) e vários downloads ao mesmo tempo.
-- Pedidos mal formados ao nosso servidor de peers (respondemos ERR ou
-  RGT ERR).
 
-Ficheiros
----------
-    main.c          argumentos, ciclo com select(), leitura de comandos
-    commands.c/.h   comandos do utilizador (UDP e TCP com o DS, get)
-    peer.c/.h       servidor TCP de peers e download de ficheiros
-    net.c/.h        funções auxiliares de sockets (UDP com timeout, read/write)
-    validators.c/.h validação de UID, password, filename, label, porto, IP
-    common.h        includes, constantes e variáveis globais
-    Makefile
+Estrutura de ficheiros
+----------------------
+    main.c          argumentos, ciclo select(), leitura e despacho de comandos
+    commands.c/.h   lógica dos comandos UDP/TCP com o DS e do comando get
+    peer.c/.h       servidor TCP de peers (fork) e cliente de download P2P
+    net.c/.h        pedidos UDP com retentativa e utilitários TCP
+    validators.c/.h validação de sessão, parâmetros do protocolo e ficheiros
+    common.h        includes, constantes do protocolo e variáveis globais
+    Makefile        regras de compilação para gerar o executável ./user
+    readme.txt      este ficheiro
+
+(Nota: user.c corresponde a uma versão inicial monolítica anterior à
+divisão em módulos e não é compilado pelo Makefile.)
