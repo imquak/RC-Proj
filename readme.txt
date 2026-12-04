@@ -96,6 +96,3 @@ Estrutura de ficheiros
     common.h        includes, constantes do protocolo e variáveis globais
     Makefile        regras de compilação para gerar o executável ./user
     readme.txt      este ficheiro
-
-(Nota: user.c corresponde a uma versão inicial monolítica anterior à
-divisão em módulos e não é compilado pelo Makefile.)
