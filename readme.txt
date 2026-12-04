@@ -11,6 +11,8 @@ Correr
      ./user -m peerport [-n DSIP] [-p DSport]
 
 
+Também pusemos uma opção -d, que não vem no enunciado, para ver as
+mensagens que são enviadas e recebidas. Usamos para fazer debug.
 
 Comandos
 --------
@@ -25,24 +27,26 @@ Comandos
     get filename
 
 
-Funcionamento do get e do servidor P2P
---------------------------------------
-O comando "get" usa a lista de peers devolvida pelo último "versions"
-para esse ficheiro.
-Para cada peer marcado como AVL, confirma a
-disponibilidade e o IP/port atuais com WHR e tenta transferir via GET.
-Se um peer falhar ou responder RGT NOK, passa ao seguinte.
-O ficheiro é guardado primeiro em ".<filename>.part" e só é renomeado
-para "<filename>" depois de todos os bytes chegarem, para evitar ficheiros
-corrompidos se a ligação falhar a meio.
+Como funciona o get
+-------------------
+O get vai buscar os peers que apareceram no último "versions" desse
+ficheiro. Se ainda não tivermos feito versions para esse ficheiro, pede a
+lista ao DS sozinho. Depois, para cada peer que esteja AVL, faz um WHR para
+confirmar que ainda está disponível e saber o IP e o
+port, liga-se por TCP e manda o GET. Se esse peer falhar, tenta o seguinte.
+
+O ficheiro é primeiro escrito num temporário e só é renomeado
+quando chega tudo. Assim, se a ligação falhar durante o processo, não fica um ficheiro
+cortado com o nome correto. O ficheiro recebido fica na pasta de onde se
+correu o ./user e se já existir um com o mesmo nome é substituído.
+
 
 Outras notas
 ------------
-Os pedidos UDP têm timeout de 3 segundos e são repetidos até 3 vezes. Se
-o DS não responder, aparece uma mensagem e o programa continua.
-Erros de rede não fecham o programa: só termina com "exit" (ou com EOF
-no stdin).
-O exit não deixa sair se ainda houver alguém com login feito.
+- Os pedidos UDP têm timeout de 3 segundos e são repetidos até 3 vezes. Se
+  o DS não responder, aparece uma mensagem e o programa continua.
+- Erros de rede não fecham o programa: só termina com "exit".
+- O exit não deixa sair se ainda houver alguém com login feito.
 
 
 Ficheiros
@@ -53,4 +57,4 @@ Ficheiros
     net.c/.h        funções auxiliares de sockets (UDP com timeout, read/write)
     validators.c/.h validação de UID, password, filename, label, porto, IP
     common.h        includes, constantes e variáveis globais
-    Makefile 
+    Makefile
