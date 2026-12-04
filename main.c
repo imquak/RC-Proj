@@ -7,7 +7,7 @@ int fd = -1;
 int listen_fd = -1;
 struct addrinfo *res = NULL;
 
-int debug = 0;
+int debug = 0;  // alterar para 1 para ativar modo debug
 
 char peerport[6] = "";
 char dsip[16] = "193.136.138.142";
@@ -31,10 +31,6 @@ static void parse_args(int argc, char *argv[]) {
     int has_m = 0;
 
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-d") == 0) {
-            debug = 1;
-            continue;
-        }
         if (i + 1 >= argc) {
             usage();
         }
@@ -93,8 +89,6 @@ static int process_command(char *input_line) {
         handle_list(num_args);
     } else if (strcmp(cmd, "versions") == 0) {
         handle_versions(num_args, arg1);
-    } else if (strcmp(cmd, "where") == 0) {
-        handle_where(num_args, arg1, arg2);
     } else if (strcmp(cmd, "get") == 0) {
         handle_get(num_args, arg1);
     } else if (strcmp(cmd, "exit") == 0) {
@@ -167,8 +161,7 @@ int main(int argc, char *argv[]) {
 
     printf("Peer server listening on TCP port %s.\n", peerport);
 
-    char linebuf[1024];
-    size_t linelen = 0;
+    char input_line[1024];
     int running = 1;
 
     while (running) {
@@ -196,41 +189,11 @@ int main(int argc, char *argv[]) {
         }
 
         if (FD_ISSET(STDIN_FILENO, &rfds)) {
-            ssize_t r = read(STDIN_FILENO, linebuf + linelen, sizeof(linebuf) - 1 - linelen);
-            if (r < 0) {
-                if (errno == EINTR) {
-                    continue;
-                }
-                perror("read");
+            if (fgets(input_line, sizeof(input_line), stdin) == NULL) {
                 break;
             }
-            if (r == 0) {
-                break;
-            }
-
-            linelen += (size_t)r;
-            linebuf[linelen] = '\0';
-
-            char *start = linebuf;
-            while (running) {
-                char *nl = strchr(start, '\n');
-                if (nl == NULL) {
-                    break;
-                }
-                *nl = '\0';
-                if (process_command(start)) {
-                    running = 0;
-                }
-                start = nl + 1;
-            }
-
-            // guarda o resto de uma linha incompleta para ser lida depois
-            linelen = strlen(start);
-            memmove(linebuf, start, linelen + 1);
-
-            if (linelen >= sizeof(linebuf) - 1) {
-                printf("Input line too long\n");
-                linelen = 0;
+            if (process_command(input_line)) {
+                running = 0;
             }
         }
     }

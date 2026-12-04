@@ -27,9 +27,9 @@
 #define UDP_MAX_TRIES    3
 #define TCP_TIMEOUT_SEC  10
 
-extern int fd;                  /* socket UDP para o DS */
-extern int listen_fd;           /* socket TCP à escuta de outros peers */
-extern struct addrinfo *res;    /* endereço UDP do DS */
+extern int fd;                  // socket UDP para o DS
+extern int listen_fd;           // socket TCP para ouvir
+extern struct addrinfo *res;    // endereço UDP do DS
 
 extern int debug;
 

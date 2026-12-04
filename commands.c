@@ -325,30 +325,6 @@ static int where_request(const char *filename, const char *uid, char *ip, char *
     return -1;
 }
 
-void handle_where(int num_args, const char *filename, const char *uid) {
-    if (num_args != 3) {
-        printf("Invalid command. Usage: where filename UID\n");
-        return;
-    }
-    if (!is_valid_filename(filename)) {
-        printf("Invalid filename format\n");
-        return;
-    }
-    if (!is_valid_uid(uid)) {
-        printf("Invalid UID format\n");
-        return;
-    }
-
-    char ip[16];
-    char port[6];
-    int r = where_request(filename, uid, ip, port);
-    if (r == 1) {
-        printf("User %s is sharing '%s' at %s:%s\n", uid, filename, ip, port);
-    } else if (r == 0) {
-        printf("User %s is not currently available for '%s'.\n", uid, filename);
-    }
-}
-
 static int fetch_versions(const char *filename, int verbose) {
     int sock = tcp_connect(dsip, dsport);
     if (sock == -1) {
@@ -412,7 +388,6 @@ static int fetch_versions(const char *filename, int verbose) {
         char *avail = NULL;
         char *tok;
 
-        /* a data de publicação pode ter espaços, por isso lê-se até ao AVL ou NAV */
         while ((tok = strtok(NULL, " \n")) != NULL) {
             if (strcmp(tok, "AVL") == 0 || strcmp(tok, "NAV") == 0) {
                 avail = tok;
@@ -486,12 +461,12 @@ void handle_get(int num_args, const char *filename) {
         if (strcmp(v->avail, "AVL") != 0) {
             continue;
         }
-        /* não faz download de nós próprios */
+        // não faz download de si próprio
         if (is_loggedin() && strcmp(v->uid, UID) == 0) {
             continue;
         }
 
-        /* confirma com WHR se ainda está disponível e obtém o IP/porto */
+        // confirma se ainda está disponível e obtém o IP/port
         char ip[16];
         char port[6];
         if (where_request(filename, v->uid, ip, port) != 1) {
@@ -516,6 +491,6 @@ void handle_get(int num_args, const char *filename) {
         printf("Transfer of '%s' failed.\n", filename);
     }
 
-    /* força nova consulta ao DS se falhou */
+    // em caso de falha, tentar novamente
     cached_filename[0] = '\0';
 }

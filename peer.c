@@ -10,10 +10,6 @@ int setup_peer_server(const char *port) {
         return -1;
     }
 
-    // permite reutilizar o mesmo port
-    int yes = 1;
-    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-
     struct sockaddr_in local;
     memset(&local, 0, sizeof(local));
     local.sin_family = AF_INET;
@@ -128,7 +124,7 @@ void accept_peer_connection(void) {
         return;
     }
     if (pid == 0) {
-        // criar novo processo tratar da ligação
+        // criar novo processo para tratar da ligação
         close(listen_fd);
         close(fd);
         set_socket_timeouts(conn, TCP_TIMEOUT_SEC);
@@ -211,7 +207,7 @@ long long download_from_peer(const char *ip, const char *port, const char *filen
         return fsize;
     }
 
-    // gravar num buffer primeiro para não perder o ficheiro se falhar a meio
+    // gravar num fichairo .part primeiro para não o perder se falhar a meio
     char tmpname[MAX_FILENAME_LEN + 16];
     snprintf(tmpname, sizeof(tmpname), ".%s.part", filename);
     FILE *fp = fopen(tmpname, "wb");

@@ -12,14 +12,15 @@ Compila sem avisos em Ubuntu (gcc -Wall -Wextra -O2).
 
 Execução
 --------
-    ./user -m peerport [-n DSIP] [-p DSport] [-d]
+    ./user -m peerport [-n DSIP] [-p DSport]
 
 -m peerport : porto TCP obrigatório onde a aplicação aceita pedidos de
               outros utilizadores.
 -n DSIP     : endereço IPv4 do Directory Server (omissão: 193.136.138.142).
 -p DSport   : porto do Directory Server (omissão: 59000).
--d          : opção extra de debug para mostrar as mensagens enviadas e
-              recebidas (UDP e TCP).
+
+Nota: existe uma variável "debug" em main.c (por omissão a 0) que pode
+ser alterada para 1 para imprimir as mensagens trocadas com o DS e peers.
 
 
 Comandos suportados
@@ -32,12 +33,11 @@ Comandos suportados
     remove filename
     list
     versions filename
-    where filename UID
     get filename
 
-Nota: o comando "where" aparece na secção 2 e 4.1 do enunciado mas não
-na lista da secção 3.1, pelo que foi disponibilizado também como comando
-direto além de ser usado internamente pelo "get".
+Nota: o pedido WHR do protocolo é usado internamente pelo comando "get"
+para confirmar a disponibilidade e obter o IP/porto do peer, não sendo
+um comando direto da interface do utilizador.
 
 
 Funcionamento do get e do servidor P2P
@@ -59,9 +59,7 @@ Concorrência e fiabilidade
 --------------------------
 - O ciclo principal usa select() sobre o stdin e o socket de escuta TCP,
   permitindo atender pedidos de outros peers sem bloquear o terminal.
-- O stdin é lido diretamente com read() (com buffer de linha) em vez de
-  fgets(), evitando que comandos colados em bloco fiquem retidos no
-  buffer do stdio sem o select() detetar.
+- Os comandos do utilizador são lidos do stdin com fgets().
 - Cada pedido GET recebido é atendido num processo filho (fork()), com
   SIGCHLD e SIGPIPE ignorados para evitar processos zombie e falhas ao
   escrever em sockets fechados.
